@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Universal Custom Report Card Generator</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    :root {
+      --accent: #1e3a8a;
+      --bg-tint: #eff6ff;
+      --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #e2e8f0;
+      color: #1e293b;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar Controls */
+    .controls {
+      width: 420px;
+      background: #ffffff;
+      border-right: 1px solid #cbd5e1;
+      padding: 18px;
+      overflow-y: auto;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-bottom: 16px;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 8px;
+    }
+    .tab-btn {
+      padding: 8px 4px;
+      border: none;
+      background: transparent;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #475569;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .controls h3 {
+      font-size: 0.95rem;
+      margin: 14px 0 8px;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 4px;
+    }
+    .controls h3:first-child { margin-top: 0; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 3px; color: #475569; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.84rem;
+    }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.84rem; }
+    .checkbox-row input { width: auto; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+    /* Class & Scale Editor Cards */
+    .item-card {
+      background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; margin-bottom: 8px;
+    }
+    .item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .btn {
+      padding: 8px 12px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.84rem;
+    }
+    .btn-add { background: #e2e8f0; color: #0f172a; width: 100%; margin-top: 4px; }
+    .btn-add:hover { background: #cbd5e1; }
+    .btn-del { background: #fee2e2; color: #b91c1c; padding: 2px 7px; font-size: 0.74rem; border-radius: 4px; }
+    .btn-primary { background: #2563eb; color: white; width: 100%; margin-top: 10px; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-secondary { background: #0f172a; color: white; width: 100%; margin-top: 8px; }
+    .btn-secondary:hover { background: #334155; }
+    .action-bar { margin-top: 16px; padding-top: 12px; border-top: 1px solid #cbd5e1; }
+
+    /* Preview Area */
+    .preview-area {
+      flex: 1;
+      padding: 32px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      overflow-y: auto;
+    }
+
+    /* Report Card Paper Sheet */
+    #report-card {
+      width: 8.5in;
+      min-height: 11in;
+      background: white;
+      padding: 0.55in;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.12);
+      font-family: var(--font-family);
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    /* Layout Templates */
+    #report-card.bordered { border: 5px double var(--accent); }
+    #report-card.minimal .rc-header { border-bottom: 1px solid #cbd5e1; text-align: left; }
+    #report-card.minimal .header-flex { justify-content: flex-start; }
+    #report-card.modern .rc-header {
+      background: var(--accent);
+      color: white;
+      padding: 18px 22px;
+      border-radius: 8px;
+      border-bottom: none;
+    }
+    #report-card.modern .rc-header p, #report-card.modern .rc-header small { color: #e2e8f0; }
+
+    .rc-header {
+      border-bottom: 3px solid var(--accent);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .header-flex {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+    }
+    #out-logo {
+      max-height: 68px;
+      max-width: 120px;
+      object-fit: contain;
+      display: none;
+    }
+    .rc-header h1 { font-size: 1.65rem; letter-spacing: 0.4px; text-transform: uppercase; }
+    .rc-header p { font-size: 0.92rem; color: #475569; margin-top: 2px; }
+    .rc-header small { display: block; font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+
+    .student-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 20px;
+      background: var(--bg-tint);
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 18px;
+      font-size: 0.86rem;
+    }
+    .student-grid div strong { color: var(--accent); }
+
+    table.grades-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+    }
+    table.grades-table th {
+      background: var(--accent);
+      color: white;
+      text-align: left;
+      padding: 8px 10px;
+    }
+    table.grades-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    table.grades-table tr:nth-child(even) { background: #f8fafc; }
+
+    .summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-tint);
+      border-left: 4px solid var(--accent);
+      padding: 10px 16px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+    }
+
+    .legend-box {
+      font-size: 0.74rem;
+      color: #475569;
+      margin-bottom: 14px;
+      padding: 6px 10px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 4px;
+    }
+
+    .comments-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 12px;
+      min-height: 90px;
+      margin-bottom: 24px;
+      font-size: 0.86rem;
+    }
+    .comments-box h4 { color: var(--accent); margin-bottom: 5px; font-size: 0.8rem; text-transform: uppercase; }
+
+    .signatures {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-top: auto;
+      padding-top: 16px;
+    }
+    .sig-line { border-top: 1px solid #334155; padding-top: 5px; font-size: 0.78rem; color: #475569; text-align: center; }
+
+    /* Print Overrides */
+    @media print {
+      body { background: white; }
+      .controls { display: none !important; }
+      .preview-area { padding: 0; }
+      #report-card { box-shadow: none; width: 100%; min-height: auto; padding: 0.35in; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Editor Sidebar -->
+  <div class="controls">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('design', this)">Design</button>
+      <button class="tab-btn" onclick="switchTab('student', this)">Student</button>
+      <button class="tab-btn" onclick="switchTab('classes', this)">Classes</button>
+      <button class="tab-btn" onclick="switchTab('scale', this)">Scale & CSV</button>
+    </div>
+
+    <!-- TAB 1: DESIGN & FORMAT -->
+    <div id="tab-design" class="tab-panel active">
+      <h3>School Branding & Logo</h3>
+      <div class="field"><label>School / Institution Name</label><input type="text" id="schoolName" value="Oakridge Preparatory Academy" oninput="updateReport()"></div>
+      <div class="field"><label>School Motto / Address / Phone</label><input type="text" id="schoolSub" value="1200 Academic Way • Excellence in Education" oninput="updateReport()"></div>
+      <div class="field">
+        <label>Upload School Logo (PNG/JPG/SVG)</label>
+        <input type="file" id="logoUpload" accept="image/*" onchange="handleLogoUpload(event)">
+      </div>
+
+      <h3>Template & Typography</h3>
+      <div class="row-2">
+        <div class="field">
+          <label>Layout Style</label>
+          <select id="layoutStyle" onchange="updateReport()">
+            <option value="classic">Classic Academic</option>
+            <option value="modern">Modern Banner</option>
+            <option value="bordered">Formal Bordered</option>
+            <option value="minimal">Clean Minimal</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Font Family</label>
+          <select id="fontStyle" onchange="updateReport()">
+            <option value="'Segoe UI', sans-serif">Modern Sans-Serif</option>
+            <option value="Georgia, serif">Traditional Serif</option>
+            <option value="'Times New Roman', serif">Times Academic</option>
+            <option value="'Courier New', monospace">Typewriter Mono</option>
+          </select>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Primary Accent Color</label><input type="color" id="themeColor" value="#1e3a8a" onchange="updateReport()"></div>
+        <div class="field">
+          <label>Grade Display Mode</label>
+          <select id="gradeDisplay" onchange="updateReport()">
+            <option value="both">Letter + Percentage</option>
+            <option value="letter">Letter Grade Only</option>
+            <option value="percent">Percentage Only</option>
+          </select>
+        </div>
+      </div>
+
+      <h3>Visible Sections & Columns</h3>
+      <div class="checkbox-row"><input type="checkbox" id="showCredits" checked onchange="updateReport()"><label for="showCredits">Show Credits & Course Level (AP/Honors)</label></div>
+      <div class="checkbox-row"><input type="checkbox" id="showWeighted" checked onchange="updateReport()"><label for="showWeighted">Show Weighted GPA alongside Unweighted</label></div>
+      <div class="checkbox-row"><input type="checkbox" id="showAttendance" checked onchange="updateReport()"><label for="showAttendance">Show Absences & Tardies</label></div>
+      <div class="checkbox-row"><input type="checkbox" id="showLegend" checked onchange="updateReport()"><label for="showLegend">Show Grading Scale Legend Footer</label></div>
+    </div>
+
+    <!-- TAB 2: STUDENT & TERM DETAILS -->
+    <div id="tab-student" class="tab-panel">
+      <h3>Academic Term</h3>
+      <div class="row-2">
+        <div class="field"><label>Term / Quarter</label><input type="text" id="termName" value="Fall Semester 2026" oninput="updateReport()"></div>
+        <div class="field"><label>Issue Date</label><input type="date" id="issueDate" value="2026-12-10" oninput="updateReport()"></div>
+      </div>
+
+      <h3>Student Profile</h3>
+      <div class="row-2">
+        <div class="field"><label>Student Full Name</label><input type="text" id="studentName" value="Jordan Taylor" oninput="updateReport()"></div>
+        <div class="field"><label>Student ID</label><input type="text" id="studentId" value="STU-4092" oninput="updateReport()"></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Grade / Year Level</label><input type="text" id="gradeLevel" value="11th Grade" oninput="updateReport()"></div>
+        <div class="field"><label>Advisor / Homeroom</label><input type="text" id="advisorName" value="Mrs. Eleanor Vance" oninput="updateReport()"></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Days Absent</label><input type="number" id="absences" value="1" oninput="updateReport()"></div>
+        <div class="field"><label>Days Tardy</label><input type="number" id="tardies" value="0" oninput="updateReport()"></div>
+      </div>
+
+      <h3>Comments & Signatures</h3>
+      <div class="field">
+        <label>Advisor / Principal Remarks</label>
+        <textarea id="comments" rows="3" oninput="updateReport()">Jordan demonstrates strong analytical thinking, leadership in class discussions, and consistent academic rigor.</textarea>
+      </div>
+      <div class="row-3">
+        <div class="field"><label>Sig Line 1</label><input type="text" id="sig1" value="Principal" oninput="updateReport()"></div>
+        <div class="field"><label>Sig Line 2</label><input type="text" id="sig2" value="Advisor" oninput="updateReport()"></div>
+        <div class="field"><label>Sig Line 3</label><input type="text" id="sig3" value="Parent / Guardian" oninput="updateReport()"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: CLASSES & GRADES -->
+    <div id="tab-classes" class="tab-panel">
+      <h3>Course List</h3>
+      <div id="classes-editor"></div>
+      <button class="btn btn-add" onclick="addClass()">+ Add Course</button>
+    </div>
+
+    <!-- TAB 4: GRADING SCALE & CSV IMPORT -->
+    <div id="tab-scale" class="tab-panel">
+      <h3>GPA Weights by Course Level</h3>
+      <div class="row-3">
+        <div class="field"><label>Regular Boost</label><input type="number" step="0.1" id="boostReg" value="0.0" oninput="updateReport()"></div>
+        <div class="field"><label>Honors Boost</label><input type="number" step="0.1" id="boostHon" value="0.5" oninput="updateReport()"></div>
+        <div class="field"><label>AP / IB Boost</label><input type="number" step="0.1" id="boostAp" value="1.0" oninput="updateReport()"></div>
+      </div>
+
+      <h3>Custom Grade Cutoffs</h3>
+      <div id="scale-editor"></div>
+      <button class="btn btn-add" onclick="addScaleRow()">+ Add Grade Tier</button>
+
+      <h3>CSV Student Roster Import</h3>
+      <p style="font-size:0.76rem; color:#64748b; margin-bottom:6px;">
+        Paste CSV rows (<code>Name,ID,GradeLevel,Absences,Tardies</code>) to switch between students quickly:
+      </p>
+      <div class="field">
+        <textarea id="csvInput" rows="3" placeholder="Alex Morgan,STU-101,10th Grade,0,1&#10;Samira Khan,STU-102,12th Grade,2,0"></textarea>
+      </div>
+      <button class="btn btn-add" onclick="parseCSV()">Load Student Roster</button>
+      <div class="field" id="rosterWrapper" style="display:none; margin-top:8px;">
+        <label>Select Imported Student</label>
+        <select id="rosterSelect" onchange="selectRosterStudent()"></select>
+      </div>
+    </div>
+
+    <!-- Export Actions -->
+    <div class="action-bar">
+      <button class="btn btn-primary" onclick="downloadPDF()">Download Report Card (PDF)</button>
+      <button class="btn btn-secondary" onclick="window.print()">Print Report Card</button>
+    </div>
+  </div>
+
+  <!-- Live Report Card Preview -->
+  <div class="preview-area">
+    <div id="report-card" class="classic">
+      <div>
+        <div class="rc-header">
+          <div class="header-flex">
+            <img id="out-logo" alt="School Logo">
+            <div>
+              <h1 id="out-school">Oakridge Preparatory Academy</h1>
+              <p id="out-term">Official Academic Report Card &bull; Fall Semester 2026</p>
+              <small id="out-sub">1200 Academic Way &bull; Excellence in Education</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="student-grid">
+          <div><strong>Student Name:</strong> <span id="out-student">Jordan Taylor</span></div>
+          <div><strong>Student ID:</strong> <span id="out-id">STU-4092</span></div>
+          <div><strong>Grade Level:</strong> <span id="out-grade">11th Grade</span></div>
+          <div><strong>Advisor:</strong> <span id="out-advisor">Mrs. Eleanor Vance</span></div>
+          <div><strong>Date Issued:</strong> <span id="out-date">2026-12-10</span></div>
+          <div id="out-att-box"><strong>Attendance:</strong> <span id="out-absences">1</span> Absent / <span id="out-tardies">0</span> Tardy</div>
+        </div>
+
+        <table class="grades-table">
+          <thead>
+            <tr>
+              <th>Course Title</th>
+              <th class="col-cred">Level</th>
+              <th class="col-cred">Credits</th>
+              <th>Instructor</th>
+              <th id="th-score">Score</th>
+              <th id="th-letter">Grade</th>
+              <th>Comments</th>
+            </tr>
+          </thead>
+          <tbody id="out-classes"></tbody>
+        </table>
+
+        <div class="summary-strip">
+          <div><strong>Total Credits:</strong> <span id="out-credits">0.0</span></div>
+          <div><strong>Cumulative Avg:</strong> <span id="out-avg">0%</span></div>
+          <div><strong>Unweighted GPA:</strong> <span id="out-ugpa">0.00</span></div>
+          <div id="out-wgpa-box"><strong>Weighted GPA:</strong> <span id="out-wgpa">0.00</span></div>
+        </div>
+
+        <div class="legend-box" id="out-legend"></div>
+
+        <div class="comments-box">
+          <h4>Advisor / Administrative Remarks</h4>
+          <p id="out-comments"></p>
+        </div>
+      </div>
+
+      <div class="signatures">
+        <div class="sig-line" id="out-sig1">Principal</div>
+        <div class="sig-line" id="out-sig2">Advisor</div>
+        <div class="sig-line" id="out-sig3">Parent / Guardian</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let classes = [
+      { name: "AP English Literature", level: "AP/IB", credits: 1.0, teacher: "Ms. Rivera", score: 94, note: "Insightful literary analysis" },
+      { name: "Honors Pre-Calculus", level: "Honors", credits: 1.0, teacher: "Mr. Chen", score: 89, note: "Strong problem-solving" },
+      { name: "AP Biology", level: "AP/IB", credits: 1.0, teacher: "Dr. Patel", score: 92, note: "Exemplary lab reports" },
+      { name: "U.S. History", level: "Regular", credits: 1.0, teacher: "Mr. Brooks", score: 86, note: "Active discussion contributor" },
+      { name: "Studio Art", level: "Regular", credits: 0.5, teacher: "Ms. Alvarez", score: 97, note: "Creative portfolio" }
+    ];
+
+    let gradeScale = [
+      { min: 93, letter: "A", gpa: 4.0 },
+      { min: 90, letter: "A-", gpa: 3.7 },
+      { min: 87, letter: "B+", gpa: 3.3 },
+      { min: 83, letter: "B", gpa: 3.0 },
+      { min: 80, letter: "B-", gpa: 2.7 },
+      { min: 77, letter: "C+", gpa: 2.3 },
+      { min: 73, letter: "C", gpa: 2.0 },
+      { min: 70, letter: "C-", gpa: 1.7 },
+      { min: 60, letter: "D", gpa: 1.0 },
+      { min: 0, letter: "F", gpa: 0.0 }
+    ];
+
+    let importedRoster = [];
+
+    function switchTab(tabId, btn) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + tabId).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = document.getElementById("out-logo");
+        img.src = e.target.result;
+        img.style.display = "block";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function getGradeInfo(score) {
+      const sorted = [...gradeScale].sort((a, b) => b.min - a.min);
+      for (let tier of sorted) {
+        if (score >= tier.min) return tier;
+      }
+      return sorted[sorted.length - 1] || { letter: "N/A", gpa: 0 };
+    }
+
+    function renderClassEditor() {
+      const container = document.getElementById("classes-editor");
+      container.innerHTML = "";
+      classes.forEach((c, idx) => {
+        container.innerHTML += `
+          <div class="item-card">
+            <div class="item-header">
+              <strong style="font-size:0.8rem;">Course #${idx + 1}</strong>
+              <button class="btn-del" onclick="removeClass(${idx})">Remove</button>
+            </div>
+            <div class="field"><input type="text" placeholder="Course Title" value="${c.name}" oninput="editClass(${idx}, 'name', this.value)"></div>
+            <div class="row-3">
+              <div class="field">
+                <select onchange="editClass(${idx}, 'level', this.value)">
+                  <option value="Regular" ${c.level === 'Regular' ? 'selected' : ''}>Regular</option>
+                  <option value="Honors" ${c.level === 'Honors' ? 'selected' : ''}>Honors</option>
+                  <option value="AP/IB" ${c.level === 'AP/IB' ? 'selected' : ''}>AP / IB</option>
+                </select>
+              </div>
+              <div class="field"><input type="number" step="0.5" placeholder="Credits" value="${c.credits}" oninput="editClass(${idx}, 'credits', Number(this.value))"></div>
+              <div class="field"><input type="number" placeholder="Score" value="${c.score}" oninput="editClass(${idx}, 'score', Number(this.value))"></div>
+            </div>
+            <div class="row-2">
+              <div class="field" style="margin-bottom:0;"><input type="text" placeholder="Teacher" value="${c.teacher}" oninput="editClass(${idx}, 'teacher', this.value)"></div>
+              <div class="field" style="margin-bottom:0;"><input type="text" placeholder="Note" value="${c.note}" oninput="editClass(${idx}, 'note', this.value)"></div>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function addClass() {
+      classes.push({ name: "New Course", level: "Regular", credits: 1.0, teacher: "Instructor", score: 90, note: "" });
+      renderClassEditor();
+      updateReport();
+    }
+
+    function removeClass(idx) {
+      classes.splice(idx, 1);
+      renderClassEditor();
+      updateReport();
+    }
+
+    function editClass(idx, key, val) {
+      classes[idx][key] = val;
+      updateReport();
+    }
+
+    function renderScaleEditor() {
+      const container = document.getElementById("scale-editor");
+      container.innerHTML = "";
+      gradeScale.forEach((tier, idx) => {
+        container.innerHTML += `
+          <div class="row-3" style="margin-bottom:6px; align-items:center;">
+            <input type="text" value="${tier.letter}" placeholder="Letter" oninput="editScale(${idx}, 'letter', this.value)" style="padding:5px; border:1px solid #cbd5e1; border-radius:4px;">
+            <input type="number" value="${tier.min}" placeholder="Min %" oninput="editScale(${idx}, 'min', Number(this.value))" style="padding:5px; border:1px solid #cbd5e1; border-radius:4px;">
+            <div style="display:flex; gap:4px;">
+              <input type="number" step="0.1" value="${tier.gpa}" placeholder="GPA" oninput="editScale(${idx}, 'gpa', Number(this.value))" style="width:100%; padding:5px; border:1px solid #cbd5e1; border-radius:4px;">
+              <button class="btn-del" onclick="removeScaleRow(${idx})">&times;</button>
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function addScaleRow() {
+      gradeScale.push({ min: 50, letter: "E", gpa: 0.0 });
+      renderScaleEditor();
+      updateReport();
+    }
+
+    function removeScaleRow(idx) {
+      if (gradeScale.length <= 1) return;
+      gradeScale.splice(idx, 1);
+      renderScaleEditor();
+      updateReport();
+    }
+
+    function editScale(idx, key, val) {
+      gradeScale[idx][key] = val;
+      updateReport();
+    }
+
+    function parseCSV() {
+      const raw = document.getElementById("csvInput").value.trim();
+      if (!raw) return;
+      importedRoster = raw.split("\n").map(line => {
+        const parts = line.split(",").map(s => s.trim());
+        return { name: parts[0] || "", id: parts[1] || "", grade: parts[2] || "", abs: parts[3] || "0", tardy: parts[4] || "0" };
+      });
+      const sel = document.getElementById("rosterSelect");
+      sel.innerHTML = importedRoster.map((s, i) => `<option value="${i}">${s.name} (${s.id})</option>`).join("");
+      document.getElementById("rosterWrapper").style.display = "block";
+      selectRosterStudent();
+    }
+
+    function selectRosterStudent() {
+      const s = importedRoster[document.getElementById("rosterSelect").value];
+      if (!s) return;
+      document.getElementById("studentName").value = s.name;
+      document.getElementById("studentId").value = s.id;
+      document.getElementById("gradeLevel").value = s.grade;
+      document.getElementById("absences").value = s.abs;
+      document.getElementById("tardies").value = s.tardy;
+      updateReport();
+    }
+
+    function updateReport() {
+      const card = document.getElementById("report-card");
+      const accent = document.getElementById("themeColor").value;
+      const displayMode = document.getElementById("gradeDisplay").value;
+      const showCredits = document.getElementById("showCredits").checked;
+      const showWeighted = document.getElementById("showWeighted").checked;
+      const showAttendance = document.getElementById("showAttendance").checked;
+      const showLegend = document.getElementById("showLegend").checked;
+
+      card.className = document.getElementById("layoutStyle").value;
+      card.style.setProperty("--accent", accent);
+      card.style.setProperty("--bg-tint", accent + "12");
+      card.style.setProperty("--font-family", document.getElementById("fontStyle").value);
+
+      document.getElementById("out-school").textContent = document.getElementById("schoolName").value;
+      document.getElementById("out-term").textContent = "Official Academic Report Card • " + document.getElementById("termName").value;
+      document.getElementById("out-sub").textContent = document.getElementById("schoolSub").value;
+      document.getElementById("out-student").textContent = document.getElementById("studentName").value;
+      document.getElementById("out-id").textContent = document.getElementById("studentId").value;
+      document.getElementById("out-grade").textContent = document.getElementById("gradeLevel").value;
+      document.getElementById("out-advisor").textContent = document.getElementById("advisorName").value;
+      document.getElementById("out-date").textContent = document.getElementById("issueDate").value;
+      document.getElementById("out-absences").textContent = document.getElementById("absences").value;
+      document.getElementById("out-tardies").textContent = document.getElementById("tardies").value;
+      document.getElementById("out-comments").textContent = document.getElementById("comments").value;
+
+      document.getElementById("out-sig1").textContent = document.getElementById("sig1").value;
+      document.getElementById("out-sig2").textContent = document.getElementById("sig2").value;
+      document.getElementById("out-sig3").textContent = document.getElementById("sig3").value;
+
+      document.getElementById("out-att-box").style.display = showAttendance ? "" : "none";
+      document.getElementById("out-wgpa-box").style.display = showWeighted ? "" : "none";
+      document.getElementById("out-legend").style.display = showLegend ? "" : "none";
+      document.querySelectorAll(".col-cred").forEach(el => el.style.display = showCredits ? "" : "none");
+
+      document.getElementById("th-score").style.display = displayMode === "letter" ? "none" : "";
+      document.getElementById("th-letter").style.display = displayMode === "percent" ? "none" : "";
+
+      const boostReg = Number(document.getElementById("boostReg").value) || 0;
+      const boostHon = Number(document.getElementById("boostHon").value) || 0;
+      const boostAp = Number(document.getElementById("boostAp").value) || 0;
+
+      const tbody = document.getElementById("out-classes");
+      tbody.innerHTML = "";
+      let totalScore = 0;
+      let totalCredits = 0;
+      let unweightedPoints = 0;
+      let weightedPoints = 0;
+
+      classes.forEach(c => {
+        const info = getGradeInfo(c.score);
+        const cred = c.credits || 1;
+        let boost = boostReg;
+        if (c.level === "Honors") boost = boostHon;
+        if (c.level === "AP/IB") boost = boostAp;
+
+        const classWgpa = info.gpa > 0 ? info.gpa + boost : 0;
+
+        totalScore += c.score;
+        totalCredits += cred;
+        unweightedPoints += info.gpa * cred;
+        weightedPoints += classWgpa * cred;
+
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${c.name}</strong></td>
+            <td style="display:${showCredits ? '' : 'none'}">${c.level}</td>
+            <td style="display:${showCredits ? '' : 'none'}">${cred.toFixed(1)}</td>
+            <td>${c.teacher}</td>
+            <td style="display:${displayMode === 'letter' ? 'none' : ''}">${c.score}%</td>
+            <td style="display:${displayMode === 'percent' ? 'none' : ''}"><strong>${info.letter}</strong></td>
+            <td>${c.note}</td>
+          </tr>
+        `;
+      });
+
+      const count = classes.length || 1;
+      const creditDivisor = totalCredits || 1;
+      document.getElementById("out-credits").textContent = totalCredits.toFixed(1);
+      document.getElementById("out-avg").textContent = (totalScore / count).toFixed(1) + "%";
+      document.getElementById("out-ugpa").textContent = (unweightedPoints / creditDivisor).toFixed(2);
+      document.getElementById("out-wgpa").textContent = (weightedPoints / creditDivisor).toFixed(2);
+
+      // Render Grading Legend
+      const sortedLegend = [...gradeScale].sort((a, b) => b.min - a.min);
+      document.getElementById("out-legend").innerHTML =
+        "<strong>Grading Scale:</strong> " +
+        sortedLegend.map(t => `${t.letter} (${t.min}%+ / ${t.gpa.toFixed(1)} pts)`).join(" &bull; ");
+    }
+
+    function downloadPDF() {
+      const element = document.getElementById("report-card");
+      const student = document.getElementById("studentName").value.replace(/\s+/g, "_") || "Student";
+      const opt = {
+        margin: 0,
+        filename: `${student}_Report_Card.pdf`,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: "in", format: "letter", orientation: "portrait" }
+      };
+      html2pdf().set(opt).from(element).save();
+    }
+
+    renderClassEditor();
+    renderScaleEditor();
+    updateReport();
+  </script>
+</body>
+</html>
